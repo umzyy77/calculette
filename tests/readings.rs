@@ -200,11 +200,86 @@ fn times_of_day_give_times() {
     all(&[
         ("11:15 - 8:40", "= 2 h 35 min"),
         ("14:30 + 2 h 15 min", "= 16:45"),
-        ("8:40 - 11:15", "! it has no result: it passes midnight"),
         ("8:40 + 11:15", "! unexpected time of day"),
-        ("8:40 + 10 %", "! unexpected %"),
+        ("-8:40", "! unexpected time of day"),
+        ("8:40 + 10 %", "! unexpected time of day"),
         ("8:40 to 1 dp", "! unexpected time of day"),
+        ("8:40 + 100 km / (70 km/h)", "≈ 10:05:43"),
+        ("11:15 - 8:40 to min", "= 155 min"),
+        ("11:15 - 8:40 to 2 dp", "= 2.58 h"),
     ]);
+}
+
+#[test]
+fn a_time_may_pass_midnight_and_says_the_day() {
+    all(&[
+        ("23:40 + 8 h", "= 7:40 (+1 day)"),
+        ("23:59:30 + 45 s", "= 0:00:15 (+1 day)"),
+        ("7:15 - 8 h", "= 23:15 (-1 day)"),
+        ("8:00 + 50 h", "= 10:00 (+2 days)"),
+        ("20:00 + 4 h", "= 0:00 (+1 day)"),
+        ("(23:40 + 8 h) - 23:40", "= 8 h"),
+        (
+            "(23:40 + 8 h) to min",
+            "! it has no result: it passes midnight",
+        ),
+    ]);
+}
+
+#[test]
+fn from_a_time_to_another() {
+    all(&[
+        ("23:40 to 7:15", "= 7 h 35 min"),
+        ("de 23h40 à 7h15", "= 7 h 35 min"),
+        ("from 11:40 pm to 7:15 am", "= 7 h 35 min"),
+        ("8:40 to 11:15", "= 2 h 35 min"),
+        ("8 h à 17 h 30", "= 9 h 30 min"),
+        ("20:00 to midnight", "= 4 h"),
+        ("20 h to 24 h", "= 4 h"),
+        ("midi à 13h30", "= 1 h 30 min"),
+        ("12 am to 12 pm", "= 12 h"),
+        ("23:40 -> 7:15 to min", "= 455 min"),
+        ("(8:40 + 1 h) to 11:00", "= 1 h 20 min"),
+        ("(23:40 to 7:15) * 5", "= 37 h 55 min"),
+        ("9h30 to 12h + 14h to 18h", "= 6 h 30 min"),
+        ("8:00 to 12:00 - 15 min", "= 3 h 45 min"),
+        ("(22:00 to 6:00) * 12 €/h", "= 96 €"),
+        // No time ends these: they are conversions.
+        ("3h45 to min", "= 225 min"),
+        ("8:40 to min", "= 520 min"),
+        ("3h20 to 2 dp", "= 3.33 h"),
+    ]);
+}
+
+#[test]
+fn times_that_read_in_two_ways_say_how_to_write_them() {
+    all(&[
+        (
+            "7:15 - 23:40",
+            "! it reads in two ways: write 23:40 to 7:15 or 7:15 to 23:40",
+        ),
+        (
+            "7h15 - 23h40",
+            "! it reads in two ways: write 23:40 to 7:15 or -(23:40 - 7:15)",
+        ),
+        ("-(23:40 - 7:15)", "≈ -16.4166666667 h"),
+        ("48 h - 50 h", "= -2 h"),
+        ("8:00 to 8:00", "! it reads in two ways: write 0 h or 24 h"),
+        (
+            "8:40 + 1 h to 11:00",
+            "! it reads in two ways: write (… + …) to … or … + (… to …)",
+        ),
+    ]);
+    for text in [
+        "13 pm + 1 h",
+        "0:30 am + 1 h",
+        "24:30 + 1 h",
+        "from 5 kg",
+        "2 * 8 h to 12 h",
+        "8 h to 12 h * 2",
+    ] {
+        assert!(calculate(text, Notation::Strict).is_err(), "{text}");
+    }
 }
 
 #[test]

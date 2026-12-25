@@ -4,13 +4,13 @@ use num_bigint::BigInt;
 use num_rational::BigRational;
 use num_traits::{One, Signed, ToPrimitive, Zero};
 
-use super::{Parser, half_turn, is_zero};
+use super::{Parser, half_turn};
 use crate::Error;
 use crate::lexer::Token;
 use crate::number::whole;
 use crate::real::{Function, Real};
 use crate::unit::{ANGLE, Unit};
-use crate::value::{Kind, Value};
+use crate::value::{Kind, Value, is_zero};
 
 const PI: [&str; 2] = ["pi", "π"];
 const NAMES: [&str; 31] = [

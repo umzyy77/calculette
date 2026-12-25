@@ -1,6 +1,6 @@
 [package]
 name = "calculette"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.101"
 description = "An exact calculator with units that reads French and English, and refuses what is ambiguous instead of guessing"

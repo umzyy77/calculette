@@ -5,11 +5,11 @@ use calculette::{Notation, calculate};
 use proptest::prelude::*;
 
 /// Pieces that a calculation is made of, in any order.
-const PIECES: [&str; 48] = [
+const PIECES: [&str; 57] = [
     "1", "2.5", "3.500", "0", "1 000", "1e5", "8:40", "+", "-", "*", "/", "^", "!", "%", "(", ")",
     ";", ",", " ", "km", "h", "min", "°C", "°F", "kg", "€", "°", "rad", "sin", "sqrt", "log",
     "max(", "round(", "pi", "e", "to", "in", "en", "of", "de", "mod", "fraction", "2 dp", "é", "′",
-    "²", "9999999", "asin(",
+    "²", "9999999", "asin(", "23:40", "7h15", "8 h", "am", "pm", "noon", "from", "à", "24:00",
 ];
 
 proptest! {

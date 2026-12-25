@@ -1,11 +1,13 @@
 //! A value with its unit, and what may be done with it.
 
+mod clock;
+
 use num_rational::BigRational;
-use num_traits::{One, Signed, ToPrimitive};
+use num_traits::{One, Signed, ToPrimitive, Zero};
 
 use crate::number::{ten, whole};
 use crate::real::{Function, Real};
-use crate::unit::{TIME, Unit};
+use crate::unit::Unit;
 use crate::{Answer, Error, answer};
 
 /// What a value came from, when it changes what may be done with it.
@@ -17,7 +19,7 @@ pub(crate) enum Kind {
     Written,
     /// `20 %`.
     Percent,
-    /// A time of day, in hours.
+    /// A time of day, in hours since the first midnight.
     Clock,
     /// The time between two times of day.
     Lapse,
@@ -42,17 +44,6 @@ impl Value {
 
     pub(crate) fn number(amount: Real) -> Self {
         Self::new(amount, Unit::default(), Kind::Plain)
-    }
-
-    /// `8:40`.
-    pub(crate) fn clock(hours: BigRational) -> Result<Self, Error> {
-        if hours >= whole(24) {
-            return Err(Error::Ambiguous(
-                "24 h 30 min".to_owned(),
-                "0:30".to_owned(),
-            ));
-        }
-        Ok(Self::new(hours.into(), hour(), Kind::Clock))
     }
 
     /// Its number, when it has no unit.
@@ -94,7 +85,7 @@ impl Value {
         let ten = ten(digits);
         let whole = self.amount.scaled(&ten)?.rounded(round)?;
         self.amount = whole.scaled(&ten.recip())?;
-        Ok(self)
+        Ok(self.in_decimals())
     }
 
     /// Fails for what is a place, not a quantity: twice 8:40 or twice 20 °C
@@ -112,11 +103,24 @@ impl Value {
         Ok(())
     }
 
+    /// Itself shown with decimals: `2.58 h` and not `2 h 35 min`.
+    fn in_decimals(mut self) -> Self {
+        if self.kind == Kind::Lapse {
+            self.kind = Kind::Plain;
+        }
+        self
+    }
+
     /// Itself in `unit`, a thermometer's zero counted.
     pub(crate) fn into_unit(self, unit: &Unit) -> Result<Self, Error> {
         self.unit.same_kind(unit)?;
         if self.unit == *unit {
-            return Ok(self);
+            return Ok(self.in_decimals());
+        }
+        if self.kind == Kind::Clock
+            && (self.amount.value.is_negative() || self.amount.value > whole(24))
+        {
+            return Err(Error::NoResult("it passes midnight"));
         }
         let mut amount = self.amount.scaled(&(self.unit.scale() / unit.scale()))?;
         if self.unit.is_rounded() || unit.is_rounded() {
@@ -138,12 +142,15 @@ impl Value {
 
     /// `self` with `other` added, or taken away.
     pub(crate) fn plus(self, other: Self, adds: bool) -> Result<Self, Error> {
+        if self.kind == Kind::Clock || other.kind == Kind::Clock {
+            return self.at_clock(other, adds);
+        }
+        if !adds {
+            self.comes_after(&other)?;
+        }
         let other = if adds { other } else { other.negated() };
         // `2349 + 20 %`.
         if other.kind == Kind::Percent && self.kind != Kind::Percent {
-            if self.kind == Kind::Clock {
-                return Err(Error::Unexpected("%".to_owned()));
-            }
             if self.unit.has_own_zero() {
                 return Err(Error::Temperature);
             }
@@ -151,9 +158,6 @@ impl Value {
             total.amount = total.amount.times(&other.amount.plus(&1.into())?)?;
             total.kind = Kind::Plain;
             return Ok(total);
-        }
-        if self.kind == Kind::Clock || other.kind == Kind::Clock {
-            return self.at_clock(other, adds);
         }
         let hot = self.unit.has_own_zero() || other.unit.has_own_zero();
         if hot && self.unit != other.unit {
@@ -163,30 +167,12 @@ impl Value {
             _ if hot => Kind::Heat,
             (Kind::Percent, Kind::Percent) => Kind::Percent,
             (Kind::Percent, _) => return Err(Error::Unexpected("%".to_owned())),
+            (Kind::Lapse, _) | (_, Kind::Lapse) => Kind::Lapse,
             _ => Kind::Plain,
         };
         self.unit.same_kind(&other.unit)?;
         let other = other.into_unit(&self.unit)?;
         Ok(Self::new(self.amount.plus(&other.amount)?, self.unit, kind))
-    }
-
-    /// `11:15 - 8:40`, `14:30 + 2 h`.
-    fn at_clock(self, other: Self, adds: bool) -> Result<Self, Error> {
-        let kind = match (self.kind, other.kind) {
-            (Kind::Clock, Kind::Clock) if !adds => Kind::Lapse,
-            (Kind::Clock, Kind::Plain | Kind::Written | Kind::Lapse)
-                if other.unit.measures(TIME) =>
-            {
-                Kind::Clock
-            }
-            _ => return Err(Error::Unexpected("time of day".to_owned())),
-        };
-        let hours = self.amount.plus(&other.into_unit(&hour())?.amount)?;
-        let day = Real::from(24);
-        if hours.value.is_negative() || hours.compared(&day)?.is_ge() {
-            return Err(Error::NoResult("it passes midnight"));
-        }
-        Ok(Self::new(hours, hour(), kind))
     }
 
     pub(crate) fn times(self, other: &Self) -> Result<Self, Error> {
@@ -216,7 +202,11 @@ impl Value {
         if !factor.is_one() && (self.unit.is_rounded() || other.unit.is_rounded()) {
             amount = amount.read();
         }
-        Ok(Self::new(amount, unit, Kind::Plain))
+        // Five nights of 7 h 35 min are 37 h 55 min.
+        let lapse = self.kind == Kind::Lapse && other.unit.is_none()
+            || other.kind == Kind::Lapse && self.unit.is_none() && sign > 0;
+        let kind = if lapse { Kind::Lapse } else { Kind::Plain };
+        Ok(Self::new(amount, unit, kind))
     }
 
     /// What is left of `self` divided by `other`.
@@ -270,7 +260,10 @@ impl Value {
     /// What is shown of it.
     pub(crate) fn answer(self) -> Result<Answer, Error> {
         match self.kind {
-            Kind::Clock | Kind::Lapse => return self.clock_answer(),
+            Kind::Clock => return self.clock_answer(),
+            Kind::Lapse if &self.amount.value * self.unit.scale() >= One::one() => {
+                return self.clock_answer();
+            }
             Kind::Percent => {
                 let shown = answer::digits(&self.amount.scaled(&whole(100))?)?;
                 return Ok(shown.followed_by(" %"));
@@ -288,38 +281,9 @@ impl Value {
             format!(" {unit}")
         }))
     }
-
-    /// `16:30`, or `2 h 35 min`.
-    fn clock_answer(self) -> Result<Answer, Error> {
-        let seconds = self.amount.scaled(&whole(3600))?;
-        let whole = seconds
-            .whole()
-            .and_then(ToPrimitive::to_u32)
-            .ok_or(Error::Imprecise)?;
-        let (hours, minutes, seconds) = (whole / 3600, whole / 60 % 60, whole % 60);
-        let shown = if self.kind == Kind::Clock {
-            let short = format!("{hours}:{minutes:02}");
-            if seconds > 0 {
-                format!("{short}:{seconds:02}")
-            } else {
-                short
-            }
-        } else {
-            let parts: Vec<String> = [(hours, "h"), (minutes, "min"), (seconds, "s")]
-                .into_iter()
-                .filter(|(count, _)| *count > 0)
-                .map(|(count, unit)| format!("{count} {unit}"))
-                .collect();
-            if parts.is_empty() {
-                "0 min".to_owned()
-            } else {
-                parts.join(" ")
-            }
-        };
-        Ok(Answer::new(shown, true))
-    }
 }
 
-fn hour() -> Unit {
-    Unit::named("h")
+/// Whether `value` is zero, for sure.
+pub(crate) fn is_zero(value: &Real) -> bool {
+    value.is_exact() && value.value.is_zero()
 }

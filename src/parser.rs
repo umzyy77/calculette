@@ -1,11 +1,12 @@
 //! Reads a calculation and works it out: `+ -`, then `* /`, then `^`, then
 //! `! %`, a unit going with the number before it.
 
+mod clock;
 mod function;
 
 use num_bigint::BigInt;
 use num_rational::BigRational;
-use num_traits::{One, ToPrimitive, Zero};
+use num_traits::{One, ToPrimitive};
 
 use crate::lexer::Token;
 use crate::number::whole;
@@ -161,14 +162,15 @@ impl Parser<'_> {
     /// Terms added and taken away.
     fn sum(&mut self) -> Result<Value, Error> {
         self.deeper()?;
-        let mut total = self.product()?;
+        let mut total = self.term(true)?;
         loop {
             let plus = self.takes('+');
             if !plus && !self.takes('-') {
                 self.depth -= 1;
                 return Ok(total);
             }
-            total = total.plus(self.product()?, plus)?;
+            let alone = total.kind == Kind::Lapse;
+            total = total.plus(self.term(alone)?, plus)?;
         }
     }
 
@@ -230,7 +232,13 @@ impl Parser<'_> {
         } else {
             value
         };
-        Ok(if negative { value.negated() } else { value })
+        if !negative {
+            return Ok(value);
+        }
+        if value.kind == Kind::Clock {
+            return Err(Error::Unexpected("time of day".to_owned()));
+        }
+        Ok(value.negated())
     }
 
     /// `2^10`, `2^3^2` being `2^(3^2)`.
@@ -263,6 +271,9 @@ impl Parser<'_> {
     }
 
     fn value(&mut self) -> Result<Value, Error> {
+        if let Some(clock) = self.clock()? {
+            return Ok(clock);
+        }
         match self.rest.first() {
             Some(Token::Number(number)) => {
                 let mut number = number.clone();
@@ -275,11 +286,6 @@ impl Parser<'_> {
                     number *= BigInt::from(*size);
                 }
                 self.quantity(number)
-            }
-            Some(Token::Clock(hours)) => {
-                let clock = Value::clock(hours.clone())?;
-                self.advance();
-                Ok(clock)
             }
             Some(Token::Sign('(')) => {
                 self.advance();
@@ -448,9 +454,4 @@ impl Parser<'_> {
 /// Half a turn, in degrees.
 fn half_turn() -> Real {
     180.into()
-}
-
-/// Whether `value` is zero, for sure.
-fn is_zero(value: &Real) -> bool {
-    value.is_exact() && value.value.is_zero()
 }
