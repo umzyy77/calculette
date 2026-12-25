@@ -25,19 +25,6 @@ impl Value {
         Ok(Self::new(hours.into(), hour(), Kind::Clock))
     }
 
-    /// Why it cannot be counted: `3:45 * 2` is of 3 h 45 min, or of 3 min 45 s.
-    pub(super) fn as_durations(&self) -> Error {
-        let minutes = &self.amount.value * whole(60);
-        let (hours, rest) = (self.amount.value.floor(), &minutes % whole(60));
-        if !minutes.is_integer() || minutes.is_negative() {
-            return Error::TimeOfDay;
-        }
-        Error::Ambiguous(
-            format!("{hours} h {rest} min"),
-            format!("{hours} min {rest} s"),
-        )
-    }
-
     /// The time from `self` to `end`, the next day when it comes before.
     pub(crate) fn until(self, end: &Self) -> Result<Self, Error> {
         let mut hours = end.amount.plus(&self.amount.negated())?;
@@ -83,7 +70,7 @@ impl Value {
         ))
     }
 
-    /// `16:30` or `2 h 35 min`, to the second.
+    /// `08:30` or `2 h 35 min`, to the second.
     pub(super) fn clock_answer(&self) -> Result<Answer, Error> {
         let seconds = self.amount.scaled(&self.unit.scale())?;
         let rounded = seconds.rounded(BigRational::round)?;
@@ -108,7 +95,7 @@ impl Value {
         } else {
             String::new()
         };
-        let shown = format!("{hours}:{minutes:02}{seconds}");
+        let shown = format!("{hours:02}:{minutes:02}{seconds}");
         Ok(Answer::new(shown, exact).days_later(total.div_euclid(DAY)))
     }
 }

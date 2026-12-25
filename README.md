@@ -10,7 +10,7 @@ use calculette::{Notation, calculate};
 calculate("17.5 % · 2349.90 EUR", Notation::Point, &[])?; // = 411.2325 EUR
 calculate("437 km / 5 h", Notation::Point, &[])?;         // = 87.4 km/h
 calculate("23:40/7:15", Notation::Point, &[])?;           // = 7 h 35 min
-calculate("22:00 + 9 h", Notation::Point, &[])?;          // = 7:00 +1 d
+calculate("22:00 + 9 h", Notation::Point, &[])?;          // = 07:00 +1 d
 calculate("1/3", Notation::Point, &[])?;                  // ≈ 0.3333333333
 calculate("1/3 → 0.01", Notation::Point, &[])?;           // = 0.33
 calculate("0.375 → /", Notation::Point, &[])?;            // = 3/8
@@ -29,11 +29,11 @@ calculate("0.375 → /", Notation::Point, &[])?;            // = 3/8
 |---|---|---|
 | Units and prefixes | SI brochure, IEC 80000-13 | `km`, `°C`, `kWh`, `5°30′`, `KiB` |
 | Functions | ISO 80000-2 | `ln`, `lg` (base 10), `lb` (base 2), `arcsin`, `n!` |
-| Times of day | ISO 8601, 24 hours | `23:40`, `23:40/7:15` |
+| Times of day | ISO 8601, `hh:mm:ss` | `23:40`, `23:40/07:15` |
 | Currencies | ISO 4217 | `EUR`, `USD`; no exchange rates |
 | Customary units | UCUM | `gal_us`, `cup_us`, `foz_us` |
 
-Beside the standards: `→` or `->` for what a result is wanted in, `sqrt`,
+Beside the standards: `7:15` read as `07:15`, `→` or `->` for what a result is wanted in, `sqrt`,
 `cbrt`, `round`, `floor`, `ceil` and `mod`, and `2349 + 20 %` for 20 % more, as
 on every calculator. `ft`, `in`, `lb`, `oz` are the international ones, `ac` is
 4046.8564224 m² and `mmHg` 133.322387415 Pa. The prefixes smaller than `n` are

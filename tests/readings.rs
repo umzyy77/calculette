@@ -251,7 +251,7 @@ fn times_of_day_give_times() {
         ("8:40 + 11:15", "! TimeOfDay"),
         ("-8:40", "! TimeOfDay"),
         ("8:40 + 10 %", "! TimeOfDay"),
-        ("8:40 * 2", "! Ambiguous(\"8 h 40 min\", \"8 min 40 s\")"),
+        ("8:40 * 2", "! TimeOfDay"),
         ("8:40:30 * 2", "! TimeOfDay"),
         ("24:30 + 1 h", "! TimeOfDay"),
         ("8:40 - 8:40", "= 0 h"),
@@ -266,16 +266,16 @@ fn times_of_day_give_times() {
 #[test]
 fn a_time_may_pass_midnight_and_counts_the_days() {
     all(&[
-        ("23:40 + 8 h", "= 7:40 +1 d"),
-        ("23:59:30 + 45 s", "= 0:00:15 +1 d"),
+        ("23:40 + 8 h", "= 07:40 +1 d"),
+        ("23:59:30 + 45 s", "= 00:00:15 +1 d"),
         ("7:15 - 8 h", "= 23:15 -1 d"),
         ("8:00 + 50 h", "= 10:00 +2 d"),
-        ("20:00 + 4 h", "= 0:00 +1 d"),
+        ("20:00 + 4 h", "= 00:00 +1 d"),
         ("(23:40 + 8 h) - 23:40", "= 8 h"),
         ("23:40 + 8 h → min", "! Undefined(AnotherDay)"),
     ]);
     let answer = calculate("23:40 + 8 h", Notation::Strict, &[]).unwrap();
-    assert_eq!((answer.text(), answer.days()), ("7:40", 1));
+    assert_eq!((answer.text(), answer.days()), ("07:40", 1));
 }
 
 #[test]
@@ -292,7 +292,7 @@ fn an_interval_goes_from_a_time_to_another() {
         ("22:00/6:00 * 12 EUR/h", "= 96 EUR"),
         (
             "7:15 - 23:40",
-            "! Ambiguous(\"23:40/7:15\", \"7:15/23:40\")",
+            "! Ambiguous(\"23:40/07:15\", \"07:15/23:40\")",
         ),
         ("8:00/8:00", "! Ambiguous(\"0 h\", \"24 h\")"),
     ]);

@@ -64,7 +64,7 @@ impl Answer {
     }
 }
 
-/// `= 41.84 km`, `≈ 0.3333333333` or `= 7:40 +1 d`.
+/// `= 41.84 km`, `≈ 0.3333333333` or `= 07:40 +1 d`.
 impl std::fmt::Display for Answer {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{} {}", if self.exact { '=' } else { '≈' }, self.text)?;

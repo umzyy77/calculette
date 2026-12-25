@@ -23,7 +23,8 @@ pub enum Error {
     UnexpectedNumber,
     /// Something is missing at the end.
     UnexpectedEnd,
-    /// A time of day is no quantity: two of them do not add up.
+    /// A time of day is no quantity: `8:40 * 2` is nothing, `8 h 40 min * 2`
+    /// is a duration.
     TimeOfDay,
     /// The two units do not measure the same thing. Empty for a number alone.
     Units(String, String),

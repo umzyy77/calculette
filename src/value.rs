@@ -92,7 +92,7 @@ impl Value {
     /// is nothing.
     fn counted(&self) -> Result<(), Error> {
         if self.kind == Kind::Clock {
-            return Err(self.as_durations());
+            return Err(Error::TimeOfDay);
         }
         if self.unit.has_own_zero() {
             return Err(Error::Temperature);
