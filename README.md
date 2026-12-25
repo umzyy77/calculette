@@ -1,35 +1,59 @@
 # calculette
 
-An exact calculator with units, in Rust, that reads French and English, and
-refuses what is ambiguous instead of guessing. Made for assistants, where a
-wrong number said with confidence is worse than none.
+An exact calculator with units, in Rust, that knows no language: only the
+symbols of science. It refuses what is ambiguous instead of guessing. Made for
+assistants, where a wrong number said with confidence is worse than none.
 
 ```rust
 use calculette::{Notation, calculate};
 
-calculate("17,5 % de 2 349,90 €", Notation::Comma)?; // = 411.2325 €
-calculate("437 km / 5 heures", Notation::Comma)?;    // = 87.4 km/h
-calculate("3h45 * 2", Notation::Comma)?;             // = 7.5 h
-calculate("de 23h40 à 7h15", Notation::Comma)?;      // = 7 h 35 min
-calculate("22:00 + 9 h", Notation::Comma)?;          // = 7:00 (+1 day)
-calculate("1/3", Notation::Comma)?;                  // ≈ 0.3333333333
+calculate("17.5 % · 2349.90 EUR", Notation::Point, &[])?; // = 411.2325 EUR
+calculate("437 km / 5 h", Notation::Point, &[])?;         // = 87.4 km/h
+calculate("23:40/7:15", Notation::Point, &[])?;           // = 7 h 35 min
+calculate("22:00 + 9 h", Notation::Point, &[])?;          // = 7:00 +1 d
+calculate("1/3", Notation::Point, &[])?;                  // ≈ 0.3333333333
+calculate("1/3 → 0.01", Notation::Point, &[])?;           // = 0.33
+calculate("0.375 → /", Notation::Point, &[])?;            // = 3/8
 ```
 
 - **Exact**: numbers are fractions. Roots, sines and logarithms carry how far
   they may be from the true value; a result whose digits are not certain is
   refused. `=` is exact or rounded as asked, `≈` left digits out.
-- **Never a guess**: `100 / 5 kg`, `sin(30)`, `20 °C * 2`, `1 / 2 cup` and
-  `8 / 2(2+2)` are errors that say how to write them.
-- **Numbers as people write them**: `1 250,5`, `1.250.000`, `1,250.50`.
-  `3.500` is 3500 in French and 3.5 in English: `Notation` settles it, and
-  `Notation::Strict` refuses it.
-- **Times of day** pass midnight: `23:40 to 7:15`, `11 pm to 7 am`,
-  `(8:40 to midi) * 5`. `7:15 - 23:40` goes back in time, and is refused with
-  how to write it.
+- **Never a guess**: `100 / 5 kg`, `sin(30)`, `20 °C * 2`, `log(8)` and
+  `7:15 - 23:40` are errors, with how to write them when it is known.
 - **Bounded**: a length, a depth and a size limit, so no text makes it hang.
 
-`log` is in base 10. No exchange rates, no dates, no variables. Cups, pints and gallons are
-American, and a `livre` is a pound of 453.59 g.
+## Symbols
+
+| What | As in | Such as |
+|---|---|---|
+| Units and prefixes | SI brochure, IEC 80000-13 | `km`, `°C`, `kWh`, `5°30′`, `KiB` |
+| Functions | ISO 80000-2 | `ln`, `lg` (base 10), `lb` (base 2), `arcsin`, `n!` |
+| Times of day | ISO 8601, 24 hours | `23:40`, `23:40/7:15` |
+| Currencies | ISO 4217 | `EUR`, `USD`; no exchange rates |
+| Customary units | UCUM | `gal_us`, `cup_us`, `foz_us` |
+
+Beside the standards: `→` or `->` for what a result is wanted in, `sqrt`,
+`cbrt`, `round`, `floor`, `ceil` and `mod`, and `2349 + 20 %` for 20 % more, as
+on every calculator. `ft`, `in`, `lb`, `oz` are the international ones, `ac` is
+4046.8564224 m² and `mmHg` 133.322387415 Pa. The prefixes smaller than `n` are
+not read: `pm` is half a day for most.
+
+## Words
+
+The words of a language belong to the application, as a table: what is written,
+and the symbols it stands for.
+
+```rust
+let words = [("hours", "h"), ("to", "→"), ("divided by", "/"), ("million", "e6")];
+calculate("2 hours to min", Notation::Point, &words)?; // = 120 min
+```
+
+`examples/calc.rs` has one for English and French. The errors are an enum, for
+the same reason: the sentence is the application's.
+
+Whether `3.500` is 3500 or 3.5 is no matter of symbols: `Notation` settles it,
+and `Notation::Strict` refuses it.
 
 Built on `num-rational` and `astro-float`. Licensed under MIT or Apache-2.0,
 at your option.

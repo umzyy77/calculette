@@ -5,12 +5,12 @@ mod table;
 use num_rational::BigRational;
 use num_traits::{One, Zero, pow};
 
-pub(crate) use self::table::{find, two_ways};
+pub(crate) use self::table::find;
 use crate::Error;
 
 /// What can be measured, one place each. Money has one place per currency:
 /// none changes into another here.
-pub(crate) const KINDS: usize = 16;
+pub(crate) const KINDS: usize = MONEY + table::CURRENCIES.len();
 /// The place of the angles, in degrees.
 pub(crate) const ANGLE: usize = 8;
 /// The place of the time, in seconds.
@@ -133,11 +133,11 @@ impl Unit {
         if one == two {
             return Ok(());
         }
-        let money = |dimension: Dimension| dimension.iter().skip(MONEY).any(|power| *power != 0);
-        if money(one) && money(two) {
+        let money = |dimension: &Dimension| dimension.iter().skip(MONEY).any(|power| *power != 0);
+        if money(&one) && money(&two) {
             return Err(Error::ExchangeRate);
         }
-        Err(Error::Units(self.name(), other.name()))
+        Err(Error::Units(self.to_string(), other.to_string()))
     }
 
     /// The unit of this symbol.
@@ -177,15 +177,6 @@ impl Unit {
             }
         }
         (self, BigRational::one())
-    }
-
-    /// Its name, or « a number » for none.
-    fn name(&self) -> String {
-        if self.is_none() {
-            "a number".to_owned()
-        } else {
-            self.to_string()
-        }
     }
 }
 

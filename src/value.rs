@@ -8,7 +8,7 @@ use num_traits::{One, Signed, ToPrimitive, Zero};
 use crate::number::{ten, whole};
 use crate::real::{Function, Real};
 use crate::unit::Unit;
-use crate::{Answer, Error, answer};
+use crate::{Answer, Error, Undefined, answer};
 
 /// What a value came from, when it changes what may be done with it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,7 +23,7 @@ pub(crate) enum Kind {
     Clock,
     /// The time between two times of day.
     Lapse,
-    /// What asin, acos and atan give.
+    /// What arcsin, arccos and arctan give.
     Arc,
     /// Temperatures added or taken away: a reading or a difference.
     Heat,
@@ -79,7 +79,7 @@ impl Value {
         round: fn(&BigRational) -> BigRational,
     ) -> Result<Self, Error> {
         if self.kind == Kind::Clock {
-            return Err(Error::Unexpected("time of day".to_owned()));
+            return Err(Error::TimeOfDay);
         }
         let digits = digits + if self.kind == Kind::Percent { 2 } else { 0 };
         let ten = ten(digits);
@@ -92,10 +92,7 @@ impl Value {
     /// is nothing.
     fn counted(&self) -> Result<(), Error> {
         if self.kind == Kind::Clock {
-            return Err(Error::Ambiguous(
-                "3 h 45 min".to_owned(),
-                "3 min 45 s".to_owned(),
-            ));
+            return Err(self.as_durations());
         }
         if self.unit.has_own_zero() {
             return Err(Error::Temperature);
@@ -120,7 +117,7 @@ impl Value {
         if self.kind == Kind::Clock
             && (self.amount.value.is_negative() || self.amount.value > whole(24))
         {
-            return Err(Error::NoResult("it passes midnight"));
+            return Err(Undefined::AnotherDay.into());
         }
         let mut amount = self.amount.scaled(&(self.unit.scale() / unit.scale()))?;
         if self.unit.is_rounded() || unit.is_rounded() {
@@ -129,7 +126,7 @@ impl Value {
         if let (Some(from), Some(to)) = (self.unit.thermometer(), unit.thermometer()) {
             let coldest = -(&from.zero / &from.scale);
             if self.amount.value < coldest {
-                return Err(Error::NoResult("it is below the absolute zero"));
+                return Err(Undefined::BelowAbsoluteZero.into());
             }
             let shift = (&from.zero - &to.zero) / &to.scale;
             if self.kind == Kind::Heat {
@@ -144,9 +141,6 @@ impl Value {
     pub(crate) fn plus(self, other: Self, adds: bool) -> Result<Self, Error> {
         if self.kind == Kind::Clock || other.kind == Kind::Clock {
             return self.at_clock(other, adds);
-        }
-        if !adds {
-            self.comes_after(&other)?;
         }
         let other = if adds { other } else { other.negated() };
         // `2349 + 20 %`.
@@ -232,16 +226,13 @@ impl Value {
         let unit = over
             .zip(size.value.denom().to_i32())
             .and_then(|(over, under)| self.unit.power(over, under));
-        let unit = unit.ok_or(Error::NoResult("a unit to this power"))?;
+        let unit = unit.ok_or(Undefined::PowerOfUnit)?;
         Ok(Self::new(self.amount.power(&size)?, unit, Kind::Plain))
     }
 
     /// The square or cube root, of an area too.
     pub(crate) fn root(self, size: i32, function: Function) -> Result<Self, Error> {
-        let unit = self
-            .unit
-            .power(1, size)
-            .ok_or(Error::NoResult("the root of this unit"))?;
+        let unit = self.unit.power(1, size).ok_or(Undefined::PowerOfUnit)?;
         Ok(Self::new(self.amount.apply(function)?, unit, Kind::Plain))
     }
 
@@ -251,9 +242,7 @@ impl Value {
 
     pub(crate) fn into_fraction(self) -> Result<Answer, Error> {
         let amount = self.plain()?;
-        amount
-            .is_exact()
-            .ok_or(Error::NoResult("it is not a fraction"))?;
+        amount.is_exact().ok_or(Undefined::NotAFraction)?;
         Ok(Answer::new(amount.value.to_string(), true))
     }
 

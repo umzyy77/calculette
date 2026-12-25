@@ -1,55 +1,90 @@
 //! Why a calculation has no result.
 
 /// Why a calculation has no result, and how to write it instead.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+///
+/// It is shown as its name and its values, for a log: the sentence for the
+/// user, in their language, is the application's.
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Error {
     /// Nothing was written.
-    #[error("nothing to calculate")]
     Empty,
     /// Too many signs, parentheses or digits.
-    #[error("the calculation is too large")]
     TooLarge,
-    /// A number written like no other.
-    #[error("the number {0} is not clear: write 1250000 or 2349.90")]
+    /// A number written like no other: `1.25.3`.
     Number(String),
-    /// It reads in two ways.
-    #[error("it reads in two ways: write {0} or {1}")]
+    /// It reads in two ways: how to write each.
     Ambiguous(String, String),
     /// Neither a unit, a function nor a constant.
-    #[error("unknown word: {0}")]
     Unknown(String),
-    /// Something is missing, or in the wrong place.
-    #[error("unexpected {0}")]
+    /// This sign or unit cannot be there.
     Unexpected(String),
-    /// The two units do not measure the same thing.
-    #[error("{0} and {1} do not measure the same thing")]
+    /// A number cannot be there.
+    UnexpectedNumber,
+    /// Something is missing at the end.
+    UnexpectedEnd,
+    /// A time of day is no quantity: two of them do not add up.
+    TimeOfDay,
+    /// The two units do not measure the same thing. Empty for a number alone.
     Units(String, String),
-    /// Money changes value every day.
-    #[error("there is no exchange rate here")]
+    /// Two currencies: their rate changes every day.
     ExchangeRate,
-    /// An angle without its unit.
-    #[error("the angle has no unit: write sin(30°) or sin(30 rad)")]
+    /// An angle without its unit: `sin(30)` for `sin(30°)`.
     Angle,
-    /// Two values side by side, `2 (3 + 4)`.
-    #[error("a sign is missing before {0}: write * for a product")]
+    /// Two values side by side, `2 (3 + 4)`: the second.
     MissingSign(String),
     /// A temperature that is a reading here, and a difference there.
-    #[error("a temperature in °C or °F is only converted, or compared with one in the same unit")]
     Temperature,
-    /// `asin(0.5) * 180 / pi`.
-    #[error("asin, acos and atan already give degrees")]
+    /// `arcsin(0.5) * 180 / pi`: it gave degrees already.
     AlreadyDegrees,
-    /// `max(3)`, or `max(1,5)` where the comma is the decimal sign.
-    #[error("{0} takes other values: write them as in {1}")]
+    /// A function of other values, and an example of it.
     Arguments(String, &'static str),
     /// A date is not a number.
-    #[error("dates are not calculated here")]
     Date,
-    /// Division by zero, the root of a negative number.
-    #[error("it has no result: {0}")]
-    NoResult(&'static str),
+    /// Mathematics give it no result.
+    Undefined(Undefined),
     /// Too few digits of the result are certain.
-    #[error("the result cannot be known precisely enough")]
     Imprecise,
 }
+
+/// What has no result.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Undefined {
+    /// `1 / 0`.
+    DivisionByZero,
+    /// `(-2)^0.5`.
+    PowerOfNegative,
+    /// `sqrt(-1)`.
+    RootOfNegative,
+    /// `ln(0)`.
+    LogarithmOfNegative,
+    /// `2.5!`.
+    FactorialOfPart,
+    /// `arcsin(2)`.
+    ArcOutOfRange,
+    /// `tan(90°)`.
+    TangentOfRightAngle,
+    /// `(3 m)^0.5`.
+    PowerOfUnit,
+    /// Below the absolute zero.
+    BelowAbsoluteZero,
+    /// A number that is no fraction was asked as one.
+    NotAFraction,
+    /// A time of another day has no minutes since midnight.
+    AnotherDay,
+}
+
+impl From<Undefined> for Error {
+    fn from(why: Undefined) -> Self {
+        Self::Undefined(why)
+    }
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(self, f)
+    }
+}
+
+impl std::error::Error for Error {}

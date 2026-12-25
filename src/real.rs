@@ -10,8 +10,8 @@ use num_integer::Integer;
 use num_rational::BigRational;
 use num_traits::{One, Signed, ToPrimitive, Zero, pow};
 
-use crate::Error;
 use crate::number::{shifted, ten, whole};
+use crate::{Error, Undefined};
 
 /// Bits of the computed roots, sines and logarithms: some 115 digits.
 const PRECISION: usize = 384;
@@ -81,7 +81,7 @@ impl Real {
     /// Fails for zero, and for what may be zero or not.
     fn divides(&self) -> Result<(), Error> {
         if self.is_exact() && self.value.is_zero() {
-            return Err(Error::NoResult("a division by zero"));
+            return Err(Undefined::DivisionByZero.into());
         }
         (!self.may_be_zero()).ok_or(Error::Imprecise)
     }
@@ -154,7 +154,7 @@ impl Real {
                 .into());
             }
         } else if self.value.is_negative() && !self.may_be_zero() {
-            return Err(Error::NoResult("a power of a negative number"));
+            return Err(Undefined::PowerOfNegative.into());
         } else if other.is_exact() && *other.value.denom() == BigInt::from(2) {
             // `4^0.5` is 2, and nothing near it.
             return self
@@ -187,7 +187,7 @@ impl Real {
     /// The product of the whole numbers up to it.
     pub(crate) fn factorial(&self) -> Result<Self, Error> {
         let size = self.whole().filter(|size| !size.is_negative());
-        let size = size.ok_or(Error::NoResult("a factorial is of a whole number"))?;
+        let size = size.ok_or(Undefined::FactorialOfPart)?;
         let size = size
             .to_u32()
             .filter(|size| *size <= 1_000)
@@ -233,13 +233,13 @@ impl Real {
         let one = BigRational::one();
         match function {
             Function::Sqrt if !positive => {
-                return Err(Error::NoResult("the square root of a negative number"));
+                return Err(Undefined::RootOfNegative.into());
             }
             Function::Ln if !positive => {
-                return Err(Error::NoResult("a logarithm is of a positive number"));
+                return Err(Undefined::LogarithmOfNegative.into());
             }
             Function::Asin | Function::Acos if self.value.abs() - &self.error > one => {
-                return Err(Error::NoResult("a sine is between -1 and 1"));
+                return Err(Undefined::ArcOutOfRange.into());
             }
             _ => {}
         }

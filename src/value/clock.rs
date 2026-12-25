@@ -2,8 +2,9 @@
 //!
 //! A time of day is a place on a circle of 24 hours, and a duration is a
 //! number: a place and a duration make a place, two places make a duration,
-//! and two places never add up. A place keeps the days passed since the first
-//! one, so nothing is lost at midnight.
+//! and two places never add up. They are written as in ISO 8601, `23:40`, and
+//! `23:40/7:15` from one to another. A place keeps the days passed since the
+//! first one, so nothing is lost at midnight.
 
 use num_rational::BigRational;
 use num_traits::{Signed, ToPrimitive};
@@ -19,26 +20,22 @@ impl Value {
     /// `8:40`. 24:00 is the midnight that ends the day.
     pub(crate) fn clock(hours: BigRational) -> Result<Self, Error> {
         if hours > whole(24) {
-            return Err(Error::Ambiguous(
-                "24 h 30 min".to_owned(),
-                "0:30".to_owned(),
-            ));
+            return Err(Error::TimeOfDay);
         }
         Ok(Self::new(hours.into(), hour(), Kind::Clock))
     }
 
-    /// Whether it can begin or end a time: `23:40`, or `23h40` as French
-    /// writes it.
-    pub(crate) fn is_place(&self) -> bool {
-        self.kind == Kind::Clock || self.is_hours()
-    }
-
-    /// `8 h` as it is written, no longer than a day.
-    fn is_hours(&self) -> bool {
-        self.kind == Kind::Written
-            && self.unit == hour()
-            && !self.amount.value.is_negative()
-            && self.amount.value <= whole(24)
+    /// Why it cannot be counted: `3:45 * 2` is of 3 h 45 min, or of 3 min 45 s.
+    pub(super) fn as_durations(&self) -> Error {
+        let minutes = &self.amount.value * whole(60);
+        let (hours, rest) = (self.amount.value.floor(), &minutes % whole(60));
+        if !minutes.is_integer() || minutes.is_negative() {
+            return Error::TimeOfDay;
+        }
+        Error::Ambiguous(
+            format!("{hours} h {rest} min"),
+            format!("{hours} min {rest} s"),
+        )
     }
 
     /// The time from `self` to `end`, the next day when it comes before.
@@ -65,7 +62,7 @@ impl Value {
             {
                 Kind::Clock
             }
-            _ => return Err(Error::Unexpected("time of day".to_owned())),
+            _ => return Err(Error::TimeOfDay),
         };
         let other = other.into_unit(&hour())?.amount;
         let other = if adds { other } else { other.negated() };
@@ -73,28 +70,20 @@ impl Value {
     }
 
     /// Fails when `self - other` goes back in time: `7:15 - 23:40` is a night
-    /// for most, and `7h15 - 23h40` too.
-    pub(super) fn comes_after(&self, other: &Self) -> Result<(), Error> {
-        let clocks = self.kind == Kind::Clock && other.kind == Kind::Clock;
-        if !(clocks || self.is_hours() && other.is_hours())
-            || self.amount.compared(&other.amount)?.is_ge()
-        {
+    /// for most.
+    fn comes_after(&self, other: &Self) -> Result<(), Error> {
+        if self.amount.compared(&other.amount)?.is_ge() {
             return Ok(());
         }
-        let shown = |value: &Self| Self::new(value.amount.clone(), hour(), Kind::Clock).answer();
-        let (end, start) = (shown(self)?, shown(other)?);
+        let (end, start) = (self.clock_answer()?, other.clock_answer()?);
         let (end, start) = (end.text(), start.text());
         Err(Error::Ambiguous(
-            format!("{start} to {end}"),
-            if clocks {
-                format!("{end} to {start}")
-            } else {
-                format!("-({start} - {end})")
-            },
+            format!("{start}/{end}"),
+            format!("{end}/{start}"),
         ))
     }
 
-    /// `16:30`, `7:40 (+1 day)` or `2 h 35 min`, to the second.
+    /// `16:30` or `2 h 35 min`, to the second.
     pub(super) fn clock_answer(&self) -> Result<Answer, Error> {
         let seconds = self.amount.scaled(&self.unit.scale())?;
         let rounded = seconds.rounded(BigRational::round)?;
@@ -119,13 +108,8 @@ impl Value {
         } else {
             String::new()
         };
-        let days = match total.div_euclid(DAY) {
-            0 => String::new(),
-            days @ (1 | -1) => format!(" ({days:+} day)"),
-            days => format!(" ({days:+} days)"),
-        };
-        let shown = format!("{hours}:{minutes:02}{seconds}{days}");
-        Ok(Answer::new(shown, exact))
+        let shown = format!("{hours}:{minutes:02}{seconds}");
+        Ok(Answer::new(shown, exact).days_later(total.div_euclid(DAY)))
     }
 }
 

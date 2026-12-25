@@ -1,62 +1,35 @@
-//! The functions and the constants, by their French and English names.
+//! The functions and the constants, as ISO 80000-2 writes them: `ln`, `lg`,
+//! `lb`, `arcsin`.
 
 use num_bigint::BigInt;
 use num_rational::BigRational;
 use num_traits::{One, Signed, ToPrimitive, Zero};
 
 use super::{Parser, half_turn};
-use crate::Error;
 use crate::lexer::Token;
 use crate::number::whole;
 use crate::real::{Function, Real};
 use crate::unit::{ANGLE, Unit};
 use crate::value::{Kind, Value, is_zero};
+use crate::{Error, Undefined};
 
 const PI: [&str; 2] = ["pi", "π"];
-const NAMES: [&str; 31] = [
-    "sqrt",
-    "racine",
-    "cbrt",
-    "exp",
-    "ln",
-    "log",
-    "log10",
-    "log2",
-    "abs",
-    "sin",
-    "cos",
-    "tan",
-    "asin",
-    "acos",
-    "atan",
-    "arcsin",
-    "arccos",
-    "arctan",
-    "round",
-    "arrondi",
-    "floor",
-    "ceil",
-    "min",
-    "max",
-    "fact",
-    "factorial",
-    "factorielle",
-    "pi",
-    "π",
-    "e",
-    "square",
+const NAMES: [&str; 24] = [
+    "sqrt", "cbrt", "exp", "ln", "lg", "lb", "log", "log10", "log2", "abs", "sin", "cos", "tan",
+    "arcsin", "arccos", "arctan", "round", "floor", "ceil", "min", "max", "pi", "π", "e",
 ];
+/// The functions that are units too, when no parenthesis follows.
+const UNITS_TOO: [&str; 3] = ["min", "max", "lb"];
 
 /// Whether `word` is a function or a constant.
 pub(super) fn is_known(word: &str) -> bool {
-    NAMES.contains(&word.to_lowercase().as_str())
+    NAMES.contains(&word)
 }
 
 impl Parser<'_> {
     /// The value of the function or constant `word`, the next piece.
     pub(super) fn function(&mut self, word: &str) -> Result<Option<Value>, Error> {
-        let name = word.to_lowercase();
-        if PI.contains(&name.as_str()) {
+        if PI.contains(&word) {
             self.advance();
             return Ok(Some(Value::number(Real::pi()?)));
         }
@@ -65,23 +38,10 @@ impl Parser<'_> {
             return Ok(Some(Value::number(Real::from(1).apply(Function::Exp)?)));
         }
         let calls = self.rest.get(1) == Some(&Token::Sign('('));
-        // `min` and `max` alone are not functions: the minute is a unit.
-        // « square root of 16 », but `square(3)` is 9 for most.
-        let root = matches!(self.rest.get(1), Some(Token::Word(next)) if next.eq_ignore_ascii_case("root"));
-        if name == "square" && !root {
-            return Err(Error::Unknown(name));
-        }
-        if !is_known(&name) || (!calls && matches!(name.as_str(), "min" | "max")) {
+        if !is_known(word) || (!calls && UNITS_TOO.contains(&word)) {
             return Ok(None);
         }
         self.advance();
-        // « racine carrée de 16 », « square root of 16 ».
-        while self
-            .word()
-            .is_some_and(|word| ["carrée", "carree", "root", "of", "de"].contains(&word.as_str()))
-        {
-            self.advance();
-        }
         let values = if self.takes('(') {
             self.arguments()?
         } else {
@@ -90,7 +50,7 @@ impl Parser<'_> {
         let mut values = values.into_iter();
         let first = values.next().ok_or(Error::Empty)?;
         let rest: Vec<Value> = values.collect();
-        call(&name, first, rest).map(Some)
+        call(word, first, rest).map(Some)
     }
 }
 
@@ -98,12 +58,12 @@ impl Parser<'_> {
 fn call(name: &str, first: Value, rest: Vec<Value>) -> Result<Value, Error> {
     match name {
         "min" | "max" => return extreme(name, first, rest),
-        "round" | "arrondi" => return round(first, &rest),
+        "round" => return round(first, &rest),
         _ if !rest.is_empty() => return Err(Error::Unexpected(";".to_owned())),
         _ => {}
     }
     match name {
-        "sqrt" | "racine" | "square" => first.root(2, Function::Sqrt),
+        "sqrt" => first.root(2, Function::Sqrt),
         "cbrt" => first.root(3, Function::Cbrt),
         "abs" => Ok(if first.amount.value.is_negative() {
             first.negated()
@@ -112,20 +72,21 @@ fn call(name: &str, first: Value, rest: Vec<Value>) -> Result<Value, Error> {
         }),
         "floor" => first.rounded(0, BigRational::floor),
         "ceil" => first.rounded(0, BigRational::ceil),
-        "fact" | "factorial" | "factorielle" => first.factorial(),
         "sin" | "cos" | "tan" => of_angle(name, &first),
-        "asin" | "arcsin" => to_angle(&first.plain()?, Function::Asin),
-        "acos" | "arccos" => to_angle(&first.plain()?, Function::Acos),
-        "atan" | "arctan" => to_angle(&first.plain()?, Function::Atan),
+        "arcsin" => to_angle(&first.plain()?, Function::Asin),
+        "arccos" => to_angle(&first.plain()?, Function::Acos),
+        "arctan" => to_angle(&first.plain()?, Function::Atan),
         "exp" => first.plain()?.apply(Function::Exp).map(Value::number),
         "ln" => first.plain()?.apply(Function::Ln).map(Value::number),
-        "log" | "log10" => logarithm(&first.plain()?, 10),
-        "log2" => logarithm(&first.plain()?, 2),
+        "lg" | "log10" => logarithm(&first.plain()?, 10),
+        // Base 10 on a calculator, e in mathematics.
+        "log" => Err(Error::Ambiguous("lg".to_owned(), "ln".to_owned())),
+        "lb" | "log2" => logarithm(&first.plain()?, 2),
         _ => Err(Error::Unknown(name.to_owned())),
     }
 }
 
-/// The logarithm of `value` in base `base`, whole for `log(1000)`.
+/// The logarithm of `value` in base `base`, whole for `lg(1000)`.
 fn logarithm(value: &Real, base: i32) -> Result<Value, Error> {
     let found = value
         .apply(Function::Ln)?
@@ -240,7 +201,7 @@ fn known(name: &str, degrees: &BigRational) -> Result<Option<BigRational>, Error
         _ => match degrees.rem_euclid(180) {
             0 => Some(BigRational::zero()),
             45 => Some(BigRational::one()),
-            90 => return Err(Error::NoResult("the tangent of 90°")),
+            90 => return Err(Undefined::TangentOfRightAngle.into()),
             135 => Some(-BigRational::one()),
             _ => None,
         },

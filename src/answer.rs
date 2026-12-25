@@ -21,11 +21,16 @@ const WHOLE_MAX: usize = 40;
 pub struct Answer {
     text: String,
     exact: bool,
+    days: i64,
 }
 
 impl Answer {
     pub(crate) fn new(text: String, exact: bool) -> Self {
-        Self { text, exact }
+        Self {
+            text,
+            exact,
+            days: 0,
+        }
     }
 
     pub(crate) fn followed_by(mut self, unit: &str) -> Self {
@@ -33,7 +38,13 @@ impl Answer {
         self
     }
 
-    /// The number and its unit, with a point for the decimals: `41.84 km`.
+    pub(crate) fn days_later(mut self, days: i64) -> Self {
+        self.days = days;
+        self
+    }
+
+    /// The number and its unit, with a point for the decimals: `41.84 km`. A
+    /// time of day is without its [`days`](Self::days).
     #[must_use]
     pub fn text(&self) -> &str {
         &self.text
@@ -44,12 +55,23 @@ impl Answer {
     pub fn is_exact(&self) -> bool {
         self.exact
     }
+
+    /// How many midnights a time of day has passed: 1 for the next day, -1
+    /// for the day before.
+    #[must_use]
+    pub fn days(&self) -> i64 {
+        self.days
+    }
 }
 
-/// `= 41.84 km`, or `≈ 0.3333333333`.
+/// `= 41.84 km`, `≈ 0.3333333333` or `= 7:40 +1 d`.
 impl std::fmt::Display for Answer {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} {}", if self.exact { '=' } else { '≈' }, self.text)
+        write!(f, "{} {}", if self.exact { '=' } else { '≈' }, self.text)?;
+        if self.days != 0 {
+            write!(f, " {:+} d", self.days)?;
+        }
+        Ok(())
     }
 }
 
